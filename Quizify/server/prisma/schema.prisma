@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  email        String     @unique
+  studentNumber String?
+  bio          String?
+  passwordHash String
+  authVersion  Int        @default(0)
+  // API-validated values: STUDENT, CREATOR, ADMIN.
+  role         String     @default("STUDENT")
+  isDisabled   Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  quizzes      Quiz[]     @relation("QuizCreator")
+  attempts     Attempt[]
+  liveGames    LiveGame[] @relation("LiveHost")
+  participants LiveParticipant[]
+  activity     Activity[]
+  bookmarks    Bookmark[]
+
+  @@index([role, createdAt])
+  @@index([studentNumber])
+}
+
+model Quiz {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  title        String
+  subject      String
+  category     String
+  difficulty   String     @default("MEDIUM")
+  timeLimitSec Int        @default(15)
+  attemptLimit Int        @default(0)
+  approved     Boolean    @default(false)
+  isPublic     Boolean    @default(true)
+  clonedFromId String?  @db.ObjectId
+  creatorId    String   @db.ObjectId
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  creator      User       @relation("QuizCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  questions    Question[]
+  attempts     Attempt[]
+  liveGames    LiveGame[]
+
+  @@index([approved, subject, category, difficulty])
+  @@index([creatorId, createdAt])
+}
+
+model Question {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  quizId      String   @db.ObjectId
+  prompt      String
+  optionA     String
+  optionB     String
+  optionC     String
+  optionD     String
+  correctIndex Int
+  type        String   @default("MCQ")
+  optionsJson String?
+  acceptedAnswersJson String?
+  studyDataJson String?
+  marks       Int      @default(1)
+  difficulty  String   @default("MEDIUM")
+  position    Int
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  bookmarks   Bookmark[]
+
+  @@unique([quizId, position])
+}
+
+model Attempt {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @db.ObjectId
+  quizId         String   @db.ObjectId
+  answers        String   @default("[]")
+  score          Int
+  totalMarks     Int
+  correctCount   Int
+  incorrectCount Int
+  percentage     Float
+  isLive         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([quizId, score, createdAt])
+}
+
+model LiveGame {
+  id        String            @id @default(auto()) @map("_id") @db.ObjectId
+  pin       String            @unique
+  quizId    String   @db.ObjectId
+  hostId    String   @db.ObjectId
+  status    String            @default("LOBBY")
+  createdAt DateTime          @default(now())
+  endedAt   DateTime?
+  quiz      Quiz              @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  host      User              @relation("LiveHost", fields: [hostId], references: [id], onDelete: Cascade)
+  players   LiveParticipant[]
+
+  @@index([hostId, status])
+}
+
+model LiveParticipant {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  gameId      String   @db.ObjectId
+  userId      String   @db.ObjectId
+  displayName String
+  score       Int      @default(0)
+  correctCount Int     @default(0)
+  answers     String   @default("[]")
+  joinedAt    DateTime @default(now())
+  game        LiveGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, userId])
+  @@index([gameId, score])
+}
+
+model Activity {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String?  @db.ObjectId
+  action    String
+  summary   String
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt, action])
+}
+
+model Bookmark {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  questionId String   @db.ObjectId
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId, createdAt])
+}
